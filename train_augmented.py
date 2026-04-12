@@ -40,6 +40,16 @@ from src.metrics import precision_at_k
 # Helpers
 # ---------------------------------------------------------------------------
 
+def pad_collate(batch):
+    """Collate with padding so variable-length chunks can be batched."""
+    waveforms, labels = zip(*batch)
+    max_len = max(w.shape[0] for w in waveforms)
+    padded = torch.zeros(len(waveforms), max_len)
+    for i, w in enumerate(waveforms):
+        padded[i, :w.shape[0]] = w
+    return padded, torch.tensor(labels, dtype=torch.long)
+
+
 def format_metrics(metrics: Dict[str, float]) -> str:
     keys = sorted(metrics, key=lambda x: int(x.split("@")[1]) if "@" in x else 0)
     return " | ".join(f"{k} {metrics[k]:.4f}" for k in keys)
@@ -51,30 +61,49 @@ def split_data(
     split_ratio: float,
     seed: int = 42,
 ) -> Tuple[str, str]:
-    """Split train.csv into train/val splits, stratified by speaker."""
-    df = pd.read_csv(train_csv)
-    rng = np.random.default_rng(seed)
-
-    # Stratified split: hold out `split_ratio` of each speaker's utterances
-    train_rows, val_rows = [], []
-    for _, grp in df.groupby("speaker_id"):
-        n = len(grp)
-        n_val = max(1, int(n * split_ratio))
-        idxs = rng.permutation(n)
-        val_rows.append(grp.iloc[idxs[:n_val]])
-        train_rows.append(grp.iloc[idxs[n_val:]])
-
-    train_df = pd.concat(train_rows).sample(frac=1, random_state=seed)
-    val_df = pd.concat(val_rows).sample(frac=1, random_state=seed)
-
+    """Split train.csv into train/val splits, stratified by speaker.
+    Memory-efficient: uses index arrays instead of concatenating DataFrames."""
     os.makedirs(exp_dir, exist_ok=True)
     train_path = os.path.join(exp_dir, "train_split.csv")
     val_path = os.path.join(exp_dir, "val_split.csv")
-    train_df.to_csv(train_path, index=False)
-    val_df.to_csv(val_path, index=False)
 
-    print(f"[split] train={len(train_df)} ({train_df['speaker_id'].nunique()} spk) "
-          f"val={len(val_df)} ({val_df['speaker_id'].nunique()} spk)")
+    # Re-use existing splits only if source CSV hasn't changed
+    src_mtime = os.path.getmtime(train_csv)
+    if (os.path.isfile(train_path) and os.path.isfile(val_path)
+            and os.path.getmtime(train_path) > src_mtime):
+        t = pd.read_csv(train_path, usecols=["speaker_id"])
+        v = pd.read_csv(val_path,   usecols=["speaker_id"])
+        print(f"[split] reusing existing split: train={len(t)} val={len(v)}")
+        return train_path, val_path
+
+    rng = np.random.default_rng(seed)
+
+    # Read only the two needed columns to save RAM
+    df = pd.read_csv(train_csv)
+
+    # Build index lists without creating intermediate DataFrames
+    train_idx, val_idx = [], []
+    for _, grp in df.groupby("speaker_id", sort=False):
+        idx = grp.index.to_numpy()
+        n_val = max(1, int(len(idx) * split_ratio))
+        perm = rng.permutation(len(idx))
+        val_idx.append(idx[perm[:n_val]])
+        train_idx.append(idx[perm[n_val:]])
+
+    train_idx = np.concatenate(train_idx)
+    val_idx   = np.concatenate(val_idx)
+
+    rng.shuffle(train_idx)
+    rng.shuffle(val_idx)
+
+    df.iloc[train_idx].to_csv(train_path, index=False)
+    df.iloc[val_idx].to_csv(val_path,   index=False)
+    del df  # free RAM immediately
+
+    t = pd.read_csv(train_path, usecols=["speaker_id"])
+    v = pd.read_csv(val_path,   usecols=["speaker_id"])
+    print(f"[split] train={len(t)} ({t['speaker_id'].nunique()} spk) "
+          f"val={len(v)} ({v['speaker_id'].nunique()} spk)")
     return train_path, val_path
 
 
@@ -170,9 +199,36 @@ def validate_retrieval(
 # Main
 # ---------------------------------------------------------------------------
 
+def save_checkpoint(
+    path: str,
+    epoch: int,
+    model,
+    optimizer,
+    scheduler,
+    best_metric: float,
+):
+    torch.save({
+        "epoch": epoch,
+        "model": model.state_dict(),
+        "optimizer": optimizer.state_dict(),
+        "scheduler": scheduler.state_dict(),
+        "best_metric": best_metric,
+    }, path)
+
+
+def load_checkpoint(path: str, model, optimizer, scheduler):
+    ckpt = torch.load(path, map_location="cpu")
+    model.load_state_dict(ckpt["model"])
+    optimizer.load_state_dict(ckpt["optimizer"])
+    scheduler.load_state_dict(ckpt["scheduler"])
+    return ckpt["epoch"], ckpt["best_metric"]
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", required=True, help="Path to JSON config")
+    parser.add_argument("--resume", default=None,
+                        help="Path to checkpoint to resume from (e.g. checkpoint_last.pt)")
     args = parser.parse_args()
 
     with open(args.config) as f:
@@ -239,6 +295,7 @@ def main():
         num_workers=cfg["num_workers"],
         pin_memory=True,
         drop_last=True,
+        collate_fn=pad_collate,
     )
     val_loader = DataLoader(
         val_ds,
@@ -246,6 +303,7 @@ def main():
         shuffle=False,
         num_workers=cfg["num_workers"],
         pin_memory=True,
+        collate_fn=pad_collate,
     )
 
     # Model
@@ -283,19 +341,51 @@ def main():
 
     # Training loop
     best_metric = 0.0
+    start_epoch = 1
     metric_key = "precision@10"
     ks = tuple(cfg.get("val_ks", [1, 10, 50]))
     model_save_path = os.path.join(cfg["exp_dir"], "model_best.pt")
+    ckpt_last_path = os.path.join(cfg["exp_dir"], "checkpoint_last.pt")
 
-    print(f"[INFO] Starting training: {epochs} epochs, loss={loss_type}")
+    # Resume from checkpoint if requested or auto-detected
+    resume_path = args.resume or (ckpt_last_path if os.path.isfile(ckpt_last_path) else None)
+    if resume_path and os.path.isfile(resume_path):
+        start_epoch, best_metric = load_checkpoint(resume_path, model, optimizer, scheduler)
+        start_epoch += 1  # continue from next epoch
+        print(f"[INFO] Resumed from {resume_path}, epoch={start_epoch}, best={best_metric:.4f}")
+    else:
+        print(f"[INFO] Starting training: {epochs} epochs, loss={loss_type}")
 
-    for epoch in range(1, epochs + 1):
+    # Curriculum: how many epochs to train without augmentation first
+    aug_warmup_epochs = cfg.get("aug_warmup_epochs", 0)
+
+    for epoch in range(start_epoch, epochs + 1):
+        # Gradually enable augmentation after aug_warmup_epochs
+        if aug_warmup_epochs > 0:
+            if epoch <= aug_warmup_epochs:
+                train_ds.augmentor = None
+                aug_status = "no aug"
+            elif epoch <= aug_warmup_epochs * 2:
+                # Half probabilities for a smooth transition
+                train_ds.augmentor = augmentor
+                for attr in ("p_noise", "p_reverb", "p_codec", "p_bandpass", "p_speed"):
+                    full_p = cfg.get(attr, 0.0)
+                    setattr(augmentor, attr, full_p * 0.5)
+                aug_status = "aug 50%"
+            else:
+                train_ds.augmentor = augmentor
+                for attr in ("p_noise", "p_reverb", "p_codec", "p_bandpass", "p_speed"):
+                    setattr(augmentor, attr, cfg.get(attr, 0.0))
+                aug_status = "aug 100%"
+        else:
+            aug_status = "aug 100%"
+
         t0 = time.perf_counter()
         train_loss, train_acc = train_one_epoch(
             model, train_loader, optimizer, scheduler, device,
             grad_clip=cfg.get("grad_clip", 3.0),
             loss_type=loss_type,
-            desc=f"E{epoch:03d}/{epochs}",
+            desc=f"E{epoch:03d}/{epochs} [{aug_status}]",
         )
         val_metrics = validate_retrieval(model, val_loader, device, ks=ks)
         dt = time.perf_counter() - t0
@@ -307,6 +397,9 @@ def main():
             marker = " ← best"
         else:
             marker = ""
+
+        # Save full checkpoint after every epoch (allows resume)
+        save_checkpoint(ckpt_last_path, epoch, model, optimizer, scheduler, best_metric)
 
         print(
             f"E{epoch:03d}/{epochs} "
