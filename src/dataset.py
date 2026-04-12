@@ -155,21 +155,30 @@ class SpeakerDataset(Dataset):
         return len(self.df)
 
     def __getitem__(self, idx: int) -> Tuple[torch.Tensor, int]:
-        row = self.df.iloc[idx]
-        path = self._resolve_path(str(row[self.file_col]))
-        waveform = load_audio(path, self.sample_rate)
+        # Retry up to 10 times in case of missing/corrupted files
+        for _ in range(10):
+            try:
+                row = self.df.iloc[idx]
+                path = self._resolve_path(str(row[self.file_col]))
+                waveform = load_audio(path, self.sample_rate)
 
-        if self.augmentor is not None:
-            waveform = self.augmentor(waveform)
+                if self.augmentor is not None:
+                    waveform = self.augmentor(waveform)
 
-        waveform = get_chunk(waveform, self.chunk_samples, random_chunk=self.is_train)
+                waveform = get_chunk(waveform, self.chunk_samples, random_chunk=self.is_train)
 
-        label = (
-            self.speaker_to_label[row[self.spk_col]]
-            if self.has_sid
-            else -1
-        )
-        return waveform, label
+                label = (
+                    self.speaker_to_label[row[self.spk_col]]
+                    if self.has_sid
+                    else -1
+                )
+                return waveform, label
+            except Exception:
+                idx = random.randint(0, len(self.df) - 1)
+
+        # Last resort: return silence
+        chunk_len = self.chunk_samples if isinstance(self.chunk_samples, int) else self.chunk_samples[1]
+        return torch.zeros(chunk_len), 0
 
 
 class BalancedSpeakerSampler(torch.utils.data.Sampler):
