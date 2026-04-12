@@ -1,0 +1,29 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pip list:*)",
+      "Bash(python -c \"import torch; print\\('CUDA:', torch.cuda.is_available\\(\\), '|', torch.cuda.get_device_name\\(0\\) if torch.cuda.is_available\\(\\) else 'no GPU'\\)\")",
+      "Bash(python -c \"import torch; print\\(torch.__version__\\); print\\(torch.version.cuda\\)\")",
+      "Bash(nvidia-smi)",
+      "Bash(pip install:*)",
+      "Bash(tar -xzf datasets/test_public.tar.gz -C datasets/)",
+      "Bash(tar -xzf datasets/train_part_1.tar.gz -C datasets/)",
+      "Bash(tar -xzf datasets/train_part_2.tar.gz -C datasets/)",
+      "Bash(python -c \"import torch; print\\(torch.__version__, 'CUDA:', torch.cuda.is_available\\(\\)\\)\")",
+      "Bash(python -c \"import torch; print\\('torch:', torch.__version__\\); print\\('CUDA available:', torch.cuda.is_available\\(\\)\\); print\\('GPU:', torch.cuda.get_device_name\\(0\\) if torch.cuda.is_available\\(\\) else 'none'\\)\")",
+      "Bash(python -c ':*)",
+      "Bash(python train_augmented.py --config configs/train_windows.json)",
+      "Bash(du -sh c:/Users/artem/Desktop/dataton_repo/datasets/*.tar.gz)",
+      "Bash(ls -lh c:/Users/artem/Desktop/dataton_repo/datasets/*.tar.gz)",
+      "Bash(tasklist /FI \"IMAGENAME eq python.exe\")",
+      "Bash(tasklist)",
+      "Bash(taskkill /PID 20832 /F)",
+      "Bash(ls datasets/*.tar.gz)",
+      "Bash(wmic logicaldisk:*)",
+      "Bash(grep -v \"^$\")",
+      "Bash(taskkill /F /IM python.exe /T)",
+      "Bash(cmd /c \"taskkill /PID 20832 /F\")",
+      "Bash(cmd /c \"taskkill /IM python.exe /F 2>nul & tasklist | findstr python\")"
+    ]
+  }
+}
