@@ -12,6 +12,23 @@
 - Тренировочные аудио: 9 частей `train_part_1..9.tar.gz` (только часть 1 скачана)
 - Тестовые аудио: `test_public.tar.gz` → распаковать в `datasets/test_public/`
 
+### Распаковка данных
+
+**Linux/macOS:**
+```bash
+tar -xzf datasets/test_public.tar.gz -C datasets/
+tar -xzf datasets/train_part_1.tar.gz -C datasets/
+# остальные части аналогично
+```
+
+**Windows 10/11 (PowerShell):**
+```powershell
+tar -xzf datasets\test_public.tar.gz -C datasets\
+tar -xzf datasets\train_part_1.tar.gz -C datasets\
+```
+
+**Windows — если tar не работает:** использовать 7-Zip (правой кнопкой → распаковать).
+
 ## Архитектура решения
 
 - **Модель**: ECAPA-TDNN **1024 каналов, 256-dim** (vs baseline 512/192) — `src/model.py`

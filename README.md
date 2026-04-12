@@ -49,6 +49,8 @@ pip install -r requirements_cpu.txt
 
 ### 2. Подготовка данных
 
+#### Linux / macOS
+
 ```bash
 # Распаковать тестовые данные
 tar -xzf datasets/test_public.tar.gz -C datasets/
@@ -60,7 +62,52 @@ bash prepare_train_parts.sh datasets/
 bash download_noise_data.sh datasets/
 ```
 
-### 3. Инференс (автовыбор лучшей модели)
+#### Windows 10/11 (PowerShell или CMD)
+
+`tar` встроен в Windows 10+ — открой PowerShell в папке проекта:
+
+```powershell
+# Распаковать тестовые данные
+tar -xzf datasets\test_public.tar.gz -C datasets\
+
+# Распаковать train_part_1 (и остальные части аналогично)
+tar -xzf datasets\train_part_1.tar.gz -C datasets\
+tar -xzf datasets\train_part_2.tar.gz -C datasets\
+# ... и так для всех 9 частей
+
+# Проверить что файлы на месте
+dir datasets\test_public\ | Measure-Object | Select-Object Count
+```
+
+> **Если tar не работает** (старая Windows) — используй [7-Zip](https://www.7-zip.org/):
+> правой кнопкой на `.tar.gz` → 7-Zip → Распаковать здесь (дважды: сначала .gz → .tar, потом .tar → папка)
+
+#### Windows — .sh скрипты
+
+`.sh` скрипты (`run_inference.sh`, `download_noise_data.sh`) на Windows напрямую не запускаются. Используй одно из:
+- **WSL** (Windows Subsystem for Linux) — запускай `bash run_inference.sh` в WSL-терминале
+- **Git Bash** — входит в установку Git for Windows, поддерживает bash скрипты
+- **Вручную** — просто запускай команды `python inference.py ...` напрямую (см. ниже)
+
+#### Windows — прямой запуск без .sh скриптов
+
+```powershell
+# Baseline ONNX
+python inference.py --model_type onnx --model_path datasets\baseline.onnx `
+    --test_csv datasets\test_public.csv --data_dir datasets\ `
+    --output submission_baseline.csv --chunk_seconds 6.0
+
+# SpeechBrain (лучше baseline, скачает модель автоматически ~100MB)
+python inference.py --model_type speechbrain `
+    --model_path speechbrain/spkrec-ecapa-voxceleb `
+    --test_csv datasets\test_public.csv --data_dir datasets\ `
+    --output submission_sb.csv --multi_chunk --mean_sub
+
+# Обучение своей модели
+python train_augmented.py --config configs\train_augmented.json
+```
+
+### 3. Инференс (Linux/macOS — автовыбор лучшей модели)
 
 ```bash
 bash run_inference.sh
