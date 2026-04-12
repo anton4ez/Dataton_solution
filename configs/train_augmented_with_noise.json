@@ -24,6 +24,7 @@
   "num_workers": 8,
   "epochs": 30,
   "warmup_epochs": 2,
+  "aug_warmup_epochs": 3,
   "lr": 1e-3,
   "weight_decay": 1e-5,
   "grad_clip": 3.0,
