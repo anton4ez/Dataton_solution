@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Data (не коммитим — слишком большие)
+datasets/
+data/
+*.flac
+*.wav
+*.tar.gz
+*.zip
+
+# Model weights (большие)
+checkpoints/*.pt
+checkpoints/*.onnx
+checkpoints/*.bin
+
+# Experiments output
+experiments/
+
+# Pretrained models cache
+pretrained_models/
+
+# Submissions
+submission*.csv
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db

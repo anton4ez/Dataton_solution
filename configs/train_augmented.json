@@ -1,0 +1,43 @@
+{
+  "exp_dir": "./experiments/ecapa1024_aam",
+  "data_base_dir": "./datasets",
+  "train_csv": "./datasets/train.csv",
+
+  "split_ratio": 0.05,
+  "seed": 42,
+
+  "sample_rate": 16000,
+  "n_fft": 512,
+  "hop_length": 160,
+  "n_mels": 80,
+
+  "channels": 1024,
+  "embed_dim": 256,
+  "loss_type": "aam",
+  "aam_margin": 0.2,
+  "aam_scale": 30.0,
+
+  "train_chunk_seconds": [2.0, 4.0],
+  "val_chunk_seconds": 6.0,
+
+  "batch_size": 128,
+  "num_workers": 8,
+  "epochs": 30,
+  "warmup_epochs": 2,
+  "lr": 1e-3,
+  "weight_decay": 1e-5,
+  "grad_clip": 3.0,
+
+  "musan_dir": null,
+  "rir_dir": null,
+  "p_noise": 0.6,
+  "p_reverb": 0.5,
+  "p_codec": 0.3,
+  "p_bandpass": 0.2,
+  "p_speed": 0.3,
+
+  "val_ks": [1, 10, 50],
+  "device": "auto",
+
+  "pretrained_checkpoint": null
+}
