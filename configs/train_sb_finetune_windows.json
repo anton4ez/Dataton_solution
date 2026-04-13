@@ -1,0 +1,43 @@
+{
+  "model_type": "speechbrain_finetune",
+  "sb_model_path": "speechbrain/spkrec-ecapa-voxceleb",
+
+  "exp_dir": "./experiments/sb_finetune_windows",
+  "data_base_dir": "./datasets",
+  "train_csv": "./datasets/train_available.csv",
+
+  "split_ratio": 0.05,
+  "seed": 42,
+
+  "sample_rate": 16000,
+  "n_fft": 512,
+  "hop_length": 160,
+  "n_mels": 80,
+
+  "loss_type": "aam",
+  "aam_margin": 0.2,
+  "aam_scale": 30.0,
+
+  "train_chunk_seconds": 3.0,
+  "val_chunk_seconds": 6.0,
+
+  "batch_size": 64,
+  "num_workers": 0,
+  "epochs": 15,
+  "warmup_epochs": 1,
+  "aug_warmup_epochs": 2,
+  "lr": 1e-4,
+  "weight_decay": 1e-5,
+  "grad_clip": 3.0,
+
+  "musan_dir": "./datasets/musan",
+  "rir_dir": "./datasets/RIRS_NOISES",
+  "p_noise": 0.6,
+  "p_reverb": 0.5,
+  "p_codec": 0.3,
+  "p_bandpass": 0.2,
+  "p_speed": 0.3,
+
+  "val_ks": [1, 10, 50],
+  "device": "auto"
+}
