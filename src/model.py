@@ -287,14 +287,95 @@ def load_speechbrain_weights(
     return model
 
 
-def build_model(cfg: dict, num_classes: Optional[int] = None) -> ECAPASpeakerId:
-    """
-    Build ECAPASpeakerId from a config dict.
+# ---------------------------------------------------------------------------
+# SpeechBrain fine-tune wrapper
+# ---------------------------------------------------------------------------
 
-    Expected keys:
-        sample_rate, n_fft, hop_length, n_mels, embed_dim, channels,
-        loss_type, aam_margin, aam_scale
+class SpeechBrainFineTune(nn.Module):
     """
+    Fine-tunable wrapper around SpeechBrain's pretrained ECAPA-TDNN.
+
+    Keeps SpeechBrain's Fbank + CMVN feature extraction intact,
+    replaces the classifier head with AAM-Softmax for metric learning.
+    """
+
+    def __init__(
+        self,
+        sb_model_path: str,
+        num_classes: Optional[int] = None,
+        aam_margin: float = 0.2,
+        aam_scale: float = 30.0,
+        device: str = "cpu",
+    ):
+        super().__init__()
+        from speechbrain.inference.speaker import EncoderClassifier
+        import os
+
+        savedir = os.path.join("pretrained_models", os.path.basename(sb_model_path))
+        sb = EncoderClassifier.from_hparams(
+            source=sb_model_path,
+            savedir=savedir,
+            run_opts={"device": device},
+        )
+
+        # Extract trainable SpeechBrain modules
+        self.compute_features = sb.mods.compute_features
+        self.mean_var_norm = sb.mods.mean_var_norm
+        self.embedding_model = sb.mods.embedding_model
+        self.encoder = self.embedding_model   # alias for train_augmented.py print
+        self.embed_dim = 192
+
+        # AAM-Softmax head
+        self.classifier: Optional[nn.Module] = None
+        if num_classes:
+            self.classifier = AAMSoftmax(self.embed_dim, num_classes, aam_margin, aam_scale)
+
+        self.loss_type = "aam"
+
+    def extract_embeddings(self, waveform: torch.Tensor) -> torch.Tensor:
+        """waveform: (B, T) → (B, 192) L2-normalised embeddings."""
+        feats = self.compute_features(waveform)            # (B, T, n_mels)
+        lens = torch.ones(waveform.shape[0], device=waveform.device)
+        feats = self.mean_var_norm(feats, lens)
+        emb = self.embedding_model(feats)                  # (B, 1, 192) or (B, 192)
+        if emb.dim() == 3:
+            emb = emb.squeeze(1)
+        return F.normalize(emb, p=2, dim=1)
+
+    def forward(
+        self,
+        waveform: torch.Tensor,
+        labels: Optional[torch.Tensor] = None,
+    ) -> torch.Tensor:
+        emb = self.extract_embeddings(waveform)
+        if self.classifier is not None and labels is not None:
+            return self.classifier(emb, labels)
+        return emb
+
+    def __str__(self):
+        return f"SpeechBrainFineTune(embed_dim={self.embed_dim})"
+
+
+def build_model(cfg: dict, num_classes: Optional[int] = None):
+    """
+    Build model from a config dict.
+
+    If cfg contains "model_type": "speechbrain_finetune", returns SpeechBrainFineTune.
+    Otherwise returns ECAPASpeakerId (default).
+    """
+    if cfg.get("model_type") == "speechbrain_finetune":
+        device_cfg = cfg.get("device", "auto")
+        if device_cfg == "auto":
+            import torch as _torch
+            device_cfg = "cuda" if _torch.cuda.is_available() else "cpu"
+        return SpeechBrainFineTune(
+            sb_model_path=cfg["sb_model_path"],
+            num_classes=num_classes,
+            aam_margin=cfg.get("aam_margin", 0.2),
+            aam_scale=cfg.get("aam_scale", 30.0),
+            device=device_cfg,
+        )
+
     return ECAPASpeakerId(
         sample_rate=cfg["sample_rate"],
         n_fft=cfg["n_fft"],
