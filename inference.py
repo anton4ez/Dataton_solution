@@ -170,6 +170,38 @@ class SpeechBrainBackend:
         return emb.squeeze(1).cpu().numpy()
 
 
+class FineTunedSBBackend:
+    """Fine-tuned SpeechBrain model saved via train_augmented.py."""
+
+    def __init__(self, ckpt_path: str, config_path: str, device: str = "auto"):
+        import json
+        from src.model import build_model
+
+        with open(config_path) as f:
+            cfg = json.load(f)
+
+        if device == "auto":
+            device = "cuda" if torch.cuda.is_available() else "cpu"
+        self.device = device
+
+        self.model = build_model(cfg, num_classes=None).to(device)
+        state = torch.load(ckpt_path, map_location="cpu")
+        if "model" in state:
+            state = state["model"]
+        state = {k: v for k, v in state.items() if not k.startswith("classifier")}
+        missing, unexpected = self.model.load_state_dict(state, strict=False)
+        if missing:
+            print(f"[FineTunedSBBackend] missing keys: {len(missing)}")
+        self.model.eval()
+        print(f"[FineTunedSBBackend] loaded {ckpt_path} on {device}")
+
+    @torch.no_grad()
+    def encode_batch(self, waveforms: np.ndarray) -> np.ndarray:
+        wav = torch.from_numpy(waveforms).to(self.device)
+        emb = self.model.extract_embeddings(wav)
+        return emb.cpu().numpy()
+
+
 class WeSpeakerBackend:
     """
     WeSpeaker pretrained model (ECAPA-TDNN-1024 or ResNet293, VoxCeleb2).
@@ -536,7 +568,7 @@ def main():
     t_start = time.perf_counter()
 
     # ---- Load test file list ----
-    df = pd.read_csv(args.test_csv)
+    df = pd.read_csv(args.test_csv, engine="python")
     filepaths = df[args.filepath_col].tolist()
     print(f"[INFO] test files: {len(filepaths)}")
 
@@ -551,6 +583,10 @@ def main():
         backend = SpeechBrainBackend(args.model_path, device=args.device)
     elif args.model_type == "wespeaker":
         backend = WeSpeakerBackend(args.model_path, device=args.device)
+    elif args.model_type == "sb_finetune":
+        if not args.config:
+            raise ValueError("--config is required for --model_type sb_finetune")
+        backend = FineTunedSBBackend(args.model_path, args.config, device=args.device)
     else:
         raise ValueError(f"Unknown model_type: {args.model_type}")
 
