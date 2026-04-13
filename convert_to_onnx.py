@@ -1,21 +1,10 @@
-"""
-Конвертация обученной модели в ONNX для инференса.
-
-Использование:
-    python convert_to_onnx.py \
-        --checkpoint experiments/ecapa1024_aam/model_best.pt \
-        --config configs/train_augmented.json \
-        --output checkpoints/model_best.onnx \
-        --chunk_seconds 6.0
-"""
-
 import argparse
 import json
 import os
 
 import torch
 import numpy as np
-
+import onnxruntime as ort
 from src.model import build_model
 
 
@@ -58,9 +47,7 @@ def main():
         do_constant_folding=True,
     )
     print(f"[INFO] ONNX model saved to {args.output}")
-
-    # Verify
-    import onnxruntime as ort
+    
     sess = ort.InferenceSession(args.output, providers=["CPUExecutionProvider"])
     out = sess.run(None, {"waveform": dummy_input.numpy()})[0]
     print(f"[INFO] ONNX output shape: {out.shape} | L2-norm: {np.linalg.norm(out[0]):.4f}")

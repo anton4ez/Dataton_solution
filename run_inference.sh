@@ -1,26 +1,18 @@
 #!/usr/bin/env bash
-# ============================================================
-# Единая точка запуска инференса для соревнования.
-#
-# Использование:
 #   bash run_inference.sh [MODEL_TYPE] [MODEL_PATH] [TEST_CSV] [DATA_DIR] [OUTPUT]
 #
-# Примеры:
-#
-#   # 1. Baseline ONNX (быстро, ~0.6 Prec@10)
+#   # 1. Baseline ONNX ( ???? XD )
 #   bash run_inference.sh onnx datasets/baseline.onnx \
 #       datasets/test_public.csv datasets/ submission_baseline.csv
 #
-#   # 2. SpeechBrain ECAPA (лучше, автоматически скачает модель)
+#   # 2. SpeechBrain ECAPA (musthave)
 #   bash run_inference.sh speechbrain speechbrain/spkrec-ecapa-voxceleb \
 #       datasets/test_public.csv datasets/ submission_sb.csv
 #
-#   # 3. Наша дообученная модель (лучший результат)
+#   # 3. Наша дообученная модель (не юзаем теперь)
 #   bash run_inference.sh pytorch experiments/ecapa1024_aam/model_best.pt \
 #       datasets/test_public.csv datasets/ submission_best.csv
-#
-# При запуске без аргументов — автовыбор лучшей доступной модели.
-# ============================================================
+
 
 set -euo pipefail
 
@@ -30,7 +22,6 @@ TEST_CSV="${3:-datasets/test_public.csv}"
 DATA_DIR="${4:-datasets/}"
 OUTPUT="${5:-submission.csv}"
 
-# ---------- auto-detect best available model ----------
 if [ "$MODEL_TYPE" = "auto" ]; then
     if [ -f "experiments/ecapa1024_aam/model_best.pt" ]; then
         MODEL_TYPE="pytorch"
@@ -59,7 +50,6 @@ echo " data_dir   : $DATA_DIR"
 echo " output     : $OUTPUT"
 echo "========================================"
 
-# Build base command
 CMD="python inference.py \
     --model_type  $MODEL_TYPE \
     --model_path  \"$MODEL_PATH\" \

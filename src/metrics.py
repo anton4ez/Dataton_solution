@@ -5,35 +5,15 @@ from typing import Dict, Sequence, Union
 
 
 def _l2_normalize_rows(x: np.ndarray, eps: float = 1e-12) -> np.ndarray:
-    norms = np.linalg.norm(x, axis=1, keepdims=True)
-    norms = norms + eps
+    norms = np.linalg.norm(x, axis=1, keepdims=True) + eps
     return x / norms
 
 
 def precision_at_k_from_indices(
-    indices: np.ndarray, labels: np.ndarray, ks: Union[int, Sequence[int]] = (1, 10, 50)
-) -> Dict[str, float]:
-    """
-    Вычисляет Precision@K на основе заранее вычисленных индексов соседей.
+        indices: np.ndarray, labels: np.ndarray, ks: Union[int, Sequence[int]] = (1, 10, 50)
+    ) -> Dict[str, float]:
+    # precison@K по готовым индексам соседей
 
-    Parameters
-    -----------
-    indices : np.ndarray
-        Массив индексов соседей размерности (N, M), где N — количество объектов,
-        M — количество соседей для каждого объекта. Первый столбец может содержать сам объект (self).
-    labels : np.ndarray
-        Массив меток объектов размерности (N,). Используется для проверки,
-        совпадает ли сосед по индексу с меткой текущего объекта.
-    ks : int или Sequence[int], по умолчанию (1, 10, 50)
-        Значение K или список значений K, для которых вычисляется Precision@K.
-
-    Returns
-    -----------
-    Dict[str, float]
-        Словарь, где ключи имеют вид "precision@K", а значения — вычисленные показатели Precision@K.
-        Precision@K показывает долю соседей того же класса среди K ближайших соседей для каждого объекта,
-        усреднённую по всем объектам. При наличии self-индекса он автоматически исключается из подсчёта.
-    """
     I = np.asarray(indices, dtype=np.int64)
     y = np.asarray(labels)
 
@@ -55,43 +35,17 @@ def precision_at_k_from_indices(
     row_ids = np.arange(n, dtype=I.dtype)[:, None]
     order = np.argsort(I == row_ids, axis=1, kind="stable")
 
-    I = np.take_along_axis(I, order, axis=1)
-    I = I[:, :k_max]
-
+    I = np.take_along_axis(I, order, axis=1)[:, :k_max]
     matches = y[I] == y[:, None]
     pref = np.cumsum(matches, axis=1, dtype=np.int32)
 
-    res = {}
-    for k in ks:
-        hits = pref[:, k - 1]
-        res[f"precision@{k}"] = float((hits / k).mean())
-    return res
+    return {f"precision@{k}": float((pref[:, k - 1] / k).mean()) for k in ks}
 
 
 def precision_at_k(
-    embeddings: np.ndarray, labels: np.ndarray, ks: Sequence[int] = (1, 10, 50)
-) -> Dict[str, float]:
-    """
-    Вычисляет Precision@K для заданных эмбеддингов и меток.
+        embeddings: np.ndarray, labels: np.ndarray, ks: Sequence[int] = (1, 10, 50)
+    ) -> Dict[str, float]:
 
-    Parameters:
-    -----------
-    embeddings : np.ndarray
-        Массив эмбеддингов объектов размерности (N, D), где N — количество объектов,
-        D — размерность эмбеддингов.
-    labels : np.ndarray
-        Массив меток объектов размерности (N,). Используется для определения,
-        совпадает ли ближайший сосед по эмбеддингам с тем же классом.
-    ks : Sequence[int], по умолчанию (1, 10, 50)
-        Список значений K, для которых вычисляется Precision@K.
-
-    Returns
-    -----------
-    Dict[str, float]
-        Словарь, где ключи имеют вид "precision@K", а значения — вычисленные показатели Precision@K.
-        Precision@K показывает долю правильных соседей того же класса среди K ближайших
-        объектов для каждой точки, усреднённую по всем объектам.
-    """
     emb_np = np.asarray(embeddings, dtype=np.float32)
     labels_np = np.asarray(labels)
 
@@ -104,7 +58,5 @@ def precision_at_k(
     index = faiss.IndexFlatIP(int(emb_norm.shape[1]))
     index.add(emb_norm)
 
-    k_search = max(ks) + 1
-    _, I = index.search(emb_norm, k_search)
-    I = np.asarray(I, dtype=np.int64)
-    return precision_at_k_from_indices(I, labels_np, ks=ks)
+    _, I = index.search(emb_norm, max(ks) + 1)
+    return precision_at_k_from_indices(np.asarray(I, dtype=np.int64), labels_np, ks=ks)

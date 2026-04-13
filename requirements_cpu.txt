@@ -1,4 +1,3 @@
-# CPU-only requirements (for local development without CUDA)
 torch==2.7.0
 torchaudio==2.7.0
 numpy>=1.24

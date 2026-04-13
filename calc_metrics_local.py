@@ -1,24 +1,3 @@
-"""
-Локальный скрипт расчёта Precision@K для submission.csv.
-
-Использование:
-    python calc_metrics_local.py \
-        --submission submission.csv \
-        --train_csv datasets/train.csv \
-        --test_csv  datasets/test_public.csv \
-        --ks 1,5,10,50
-
-Работает только если у тебя есть файл с метками тестовых данных.
-В соревновании тестовые метки скрыты — этот скрипт для валидации
-на train-данных (split) или когда метки известны.
-
-Если метки test не известны — запустить на val-сплите:
-    python calc_metrics_local.py \
-        --submission experiments/ecapa1024_aam/val_submission.csv \
-        --labels_csv experiments/ecapa1024_aam/val_split.csv \
-        --ks 1,10,50
-"""
-
 import argparse
 import numpy as np
 import pandas as pd
@@ -43,7 +22,6 @@ def main():
 
     if args.labels_csv:
         labels_df = pd.read_csv(args.labels_csv)
-        # Map filepath → speaker_id
         fp2spk = dict(zip(labels_df["filepath"], labels_df["speaker_id"]))
         fp2idx = {fp: i for i, fp in enumerate(sub_df["filepath"].tolist())}
 
@@ -55,7 +33,6 @@ def main():
             for fp in sub_df["filepath"]
         ])
 
-        # Parse neighbours
         indices = []
         for nb_str in sub_df["neighbours"]:
             indices.append([int(x) for x in str(nb_str).split(",")])

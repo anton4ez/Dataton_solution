@@ -5,10 +5,6 @@ import torchaudio
 
 
 class FilterbankFeatures(nn.Module):
-    """
-    ONNX log-mel filterbank features (conv1d -> power -> mel -> log).
-    """
-
     LOG_ZERO_GUARD_VALUE = 2**-24
 
     def __init__(
@@ -87,10 +83,6 @@ class FilterbankFeatures(nn.Module):
 
 
 class MelFrontend(nn.Module):
-    """
-    Unified frontend used in training/inference/export.
-    """
-
     def __init__(self, sample_rate: int, n_fft: int, hop_length: int, n_mels: int):
         super().__init__()
         self.fbank = FilterbankFeatures(sample_rate, n_fft, hop_length, n_mels)
