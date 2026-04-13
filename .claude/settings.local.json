@@ -23,7 +23,24 @@
       "Bash(grep -v \"^$\")",
       "Bash(taskkill /F /IM python.exe /T)",
       "Bash(cmd /c \"taskkill /PID 20832 /F\")",
-      "Bash(cmd /c \"taskkill /IM python.exe /F 2>nul & tasklist | findstr python\")"
+      "Bash(cmd /c \"taskkill /IM python.exe /F 2>nul & tasklist | findstr python\")",
+      "Bash(jobs -l)",
+      "Bash(python inference.py --model_type pytorch --model_path experiments/ecapa1024_aam_windows/model_e8_snapshot.pt --config configs/train_windows.json --test_csv datasets/test_public.csv --data_dir datasets/ --output submission_e8.csv --multi_chunk --mean_sub)",
+      "Bash(echo \"PID=$!\")",
+      "Bash(timeout 30 tail -f logs/inference_e8.log)",
+      "Bash(taskkill /F /IM python.exe /FI \"PID ne 14788\")",
+      "Bash(python inference.py --model_type pytorch --model_path experiments/ecapa1024_aam_windows/model_e8_snapshot.pt --config configs/train_windows.json --test_csv datasets/test_public.csv --data_dir datasets/ --output submission_e8.csv --multi_chunk --mean_sub --device cpu)",
+      "Bash(tee logs/inference_e8.log)",
+      "Bash(python -u inference.py --model_type pytorch --model_path experiments/ecapa1024_aam_windows/model_e8_snapshot.pt --config configs/train_windows.json --test_csv datasets/test_public.csv --data_dir datasets/ --output submission_e8.csv --multi_chunk --mean_sub --device cpu)",
+      "Bash(python -u inference.py --model_type pytorch --model_path experiments/ecapa1024_aam_windows/model_e8_snapshot.pt --config configs/train_windows.json --test_csv datasets/test_public.csv --data_dir datasets/ --output submission_e8.csv --multi_chunk --mean_sub --device cuda)",
+      "Bash(bash download_noise_data.sh ./datasets)",
+      "Bash(wget --version)",
+      "Bash(curl --version)",
+      "Bash(curl -L --retry 5 -C - \"https://openslr.org/resources/17/musan.tar.gz\" -o \"datasets/musan.tar.gz\")",
+      "Bash(python -u inference.py --model_type speechbrain --model_path speechbrain/spkrec-ecapa-voxceleb --test_csv datasets/test_public.csv --data_dir datasets/ --output submission_sb.csv --multi_chunk --mean_sub)",
+      "Bash(python -c \"import torch; print\\(torch.__version__\\)\")",
+      "Bash(python -c \"import torch; print\\(torch.__version__\\); print\\('CUDA:', torch.cuda.is_available\\(\\)\\)\")",
+      "Bash(python train_augmented.py --config configs/train_sb_finetune_windows.json)"
     ]
   }
 }
