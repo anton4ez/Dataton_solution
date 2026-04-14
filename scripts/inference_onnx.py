@@ -64,6 +64,51 @@ def save_topk_indices_csv(
             w.writerow([filepath, ",".join(str(x) for x in neighbours)])
 
 
+def get_as_norm_indices(emb_norm: np.ndarray, topk: int = 10, cohort_size: int = 5000, top_cohort: int = 300, candidate_pool: int = 100) -> np.ndarray:
+    """
+    Быстрый поиск с использованием адаптивной нормализации.
+    """
+    N, D = emb_norm.shape
+    print(f"[AS-Norm] Старт. Размер базы: {N}, Когорта: {min(cohort_size, N)}")
+
+    np.random.seed(42)
+    cohort_indices = np.random.choice(N, min(cohort_size, N), replace=False)
+    cohort = emb_norm[cohort_indices]
+
+    index_cohort = faiss.IndexFlatIP(D)
+    index_cohort.add(cohort)
+    
+    cohort_scores, _ = index_cohort.search(emb_norm, min(top_cohort, len(cohort)))
+    
+    mu = np.mean(cohort_scores, axis=1)  
+    sigma = np.std(cohort_scores, axis=1)
+    sigma = np.clip(sigma, a_min=1e-6, a_max=None)
+
+    index_main = faiss.IndexFlatIP(D)
+    index_main.add(emb_norm)
+    raw_scores, raw_indices = index_main.search(emb_norm, candidate_pool + 1)
+
+    final_indices = np.zeros((N, topk), dtype=np.int64)
+
+    from tqdm import tqdm
+    for i in tqdm(range(N), desc="AS-Norm Re-ranking"):
+        c_idx = raw_indices[i]
+        c_scores = raw_scores[i]
+
+        mask = c_idx != i
+        c_idx = c_idx[mask][:candidate_pool]
+        c_scores = c_scores[mask][:candidate_pool]
+
+        score_part1 = (c_scores - mu[i]) / sigma[i]
+        score_part2 = (c_scores - mu[c_idx]) / sigma[c_idx]
+        as_norm_scores = 0.5 * (score_part1 + score_part2)
+
+        best_local_idx = np.argsort(as_norm_scores)[::-1][:topk]
+        final_indices[i] = c_idx[best_local_idx]
+
+    return final_indices
+
+
 def run_session(session: ort.InferenceSession, x: np.ndarray) -> np.ndarray:
     inputs = session.get_inputs()
     input_name = inputs[0].name
@@ -164,8 +209,17 @@ def main():
     indices_path = args.output_indices
     if not indices_path:
         indices_path = os.path.join(out_dir or ".", indices_path)
+    
+    emb_norm = _l2_normalize_rows(emb_np).astype(np.float32, copy=False)
+    smart_indices = get_as_norm_indices(emb_norm, topk=args.topk)
     filepaths = ds.df[args.filepath_col].astype(str).tolist()
-    save_topk_indices_csv(emb_np, filepaths, indices_path, topk=args.topk)
+    os.makedirs(os.path.dirname(indices_path) or ".", exist_ok=True)
+    with open(indices_path, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["filepath", "neighbours"])
+        for filepath, row in zip(filepaths, smart_indices):
+            w.writerow([filepath, ",".join(str(x) for x in row.tolist())])
+    
     t_wall_end = time.perf_counter()
     print(f"[INFO] Inference + indexing wall time: {t_wall_end - t_wall_start:.3f}s")
     print(json.dumps({"saved_indices": indices_path, "topk": int(args.topk)}, indent=2))
