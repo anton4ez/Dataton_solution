@@ -5,10 +5,15 @@ torchaudio>=2.0.0
 # === Data & Metrics ===
 numpy>=1.24.0
 pandas>=2.0.0
-faiss-cpu>=1.7.4  # Замените на faiss-gpu, если поиск эмбеддингов происходит на видеокарте
+faiss-cpu>=1.7.4  # Для сервера с мощной GPU лучше заменить на faiss-gpu (ставится через conda)
+scikit-learn>=1.0.0
+
+# === Audio Processing & Augmentations ===
+speechbrain==0.5.16
 
 # === Utils ===
 tqdm>=4.65.0
+ipywidgets>=8.0.0
 
 # === Production Export ===
 onnx>=1.14.0

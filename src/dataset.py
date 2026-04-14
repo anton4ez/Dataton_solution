@@ -7,6 +7,13 @@ import torch
 import torchaudio  
 from torch.utils.data import Dataset
 
+import torchaudio
+
+# --- MONKEY PATCH ДЛЯ СОВМЕСТИМОСТИ SPEECHBRAIN 0.5.16 И TORCHAUDIO 2.0+ ---
+if getattr(torchaudio, 'set_audio_backend', None) is None:
+    torchaudio.set_audio_backend = lambda x: None
+# -------------------------------------------------------------------------
+
 try:
     from speechbrain.processing.speech_augmentation import EnvCorrupt
 except ImportError:
@@ -74,7 +81,7 @@ def get_chunk(
 class SpeakerDataset(Dataset):
     def __init__(
         self,
-        csv_path: str,
+        df: pd.DataFrame,
         sample_rate: int,
         chunk_seconds: float,
         is_train: bool,
@@ -83,7 +90,7 @@ class SpeakerDataset(Dataset):
         speaker_id_col: str = "speaker_id",
         noise_dir: str = "data/noise" # Путь к папке с шумами MUSAN и RIR
     ):
-        full_df = pd.read_csv(csv_path)
+        full_df = df.copy()
         self.file_col = filepath_col
         self.spk_col = speaker_id_col
         self.sample_rate = sample_rate
