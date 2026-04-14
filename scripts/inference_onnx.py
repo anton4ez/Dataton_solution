@@ -138,7 +138,6 @@ def main():
         ds, batch_size=args.batch_size, shuffle=False, num_workers=args.num_workers
     )
 
-    # Получаем провайдеры для выбранного устройства
     providers = get_onnx_providers(args.device)
     print(f"[INFO] Доступные ONNX провайдеры: {ort.get_available_providers()}")
     print(f"[INFO] Используемые провайдеры: {providers}")
@@ -162,7 +161,6 @@ def main():
         os.makedirs(out_dir, exist_ok=True)
     np.save(args.output_emb, emb_np)
 
-    # Сохраняем индексы ближайших соседей
     indices_path = args.output_indices
     if not indices_path:
         indices_path = os.path.join(out_dir or ".", indices_path)
@@ -172,7 +170,6 @@ def main():
     print(f"[INFO] Inference + indexing wall time: {t_wall_end - t_wall_start:.3f}s")
     print(json.dumps({"saved_indices": indices_path, "topk": int(args.topk)}, indent=2))
 
-    # Сохраняем labels только если они есть в CSV (не все -1)
     if ds.has_sid:
         np.save(args.output_labels, labels_np)
         print(

@@ -12,8 +12,10 @@ from src.mel_frontend import MelFrontend
 class ExportECAPA(nn.Module):
     """Обёртка для экспорта модели в ONNX."""
     
-    def __init__(self, ecapa: ECAPA_TDNN, classifier: nn.Linear, 
-                 sample_rate: int, n_fft: int, hop_length: int, n_mels: int):
+    def __init__(
+    self, ecapa: ECAPA_TDNN, classifier: nn.Linear, 
+    sample_rate: int, n_fft: int, hop_length: int, n_mels: int):
+        
         super().__init__()
         self.frontend = MelFrontend(sample_rate, n_fft, hop_length, n_mels)
         self.ecapa = ecapa
@@ -61,7 +63,6 @@ def main():
 
     num_classes = 1000
     
-    # Загружаем оригинальную модель для получения весов
     model = ECAPASpeakerId(
         sample_rate=sample_rate,
         n_fft=n_fft,
@@ -71,11 +72,9 @@ def main():
         num_classes=num_classes,
     ).to(device)
     
-    # Загружаем правильный словарь!
     model.load_state_dict(state_dict_to_load, strict=False)
     model.eval()
 
-    # Создаём ONNX-совместимую обёртку
     wrapper = ExportECAPA(
         ecapa=model.ecapa,
         classifier=model.classifier,

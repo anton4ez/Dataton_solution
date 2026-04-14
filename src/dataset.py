@@ -9,10 +9,9 @@ from torch.utils.data import Dataset
 
 import torchaudio
 
-# --- MONKEY PATCH ДЛЯ СОВМЕСТИМОСТИ SPEECHBRAIN 0.5.16 И TORCHAUDIO 2.0+ ---
+
 if getattr(torchaudio, 'set_audio_backend', None) is None:
     torchaudio.set_audio_backend = lambda x: None
-# -------------------------------------------------------------------------
 
 try:
     from speechbrain.processing.speech_augmentation import EnvCorrupt
@@ -20,6 +19,19 @@ except ImportError:
     EnvCorrupt = None
 
 def load_audio(filepath: str, sample_rate: int) -> torch.Tensor:
+    """
+    Загружает аудиофайл, конвертирует его в моно и ресемплирует до нужной частоты.
+
+    В случае ошибки чтения файла (например, битый файл) возвращает тензор,
+    заполненный нулями (длиной 3 секунды).
+
+    Аргументы:
+        filepath (str): Путь к аудиофайлу.
+        sample_rate (int): Целевая частота дискретизации (например, 16000).
+
+    Возвращает:
+        torch.Tensor: Одномерный тензор (waveform) с аудиоданными.
+    """
     try:
         waveform, sr = torchaudio.load(filepath)
         
@@ -43,6 +55,23 @@ def get_chunk(
     chunk_len: Union[Tuple[int, int], int],
     random_chunk: bool = True,
 ):
+    """
+    Вырезает или генерирует фрагмент (чанк) аудио заданной длины.
+
+    Если исходное аудио короче нужного размера, оно зацикливается (tile) до нужной длины.
+    Если аудио длиннее — вырезается фрагмент (случайный или строго с начала).
+
+    Аргументы:
+        waveform (torch.Tensor | np.ndarray): Исходный аудиосигнал.
+        chunk_len (tuple[int, int] | int): Требуемая длина чанка в сэмплах. 
+            Если передан кортеж, длина выбирается случайно из этого диапазона.
+        random_chunk (bool, опционально): Если True, стартовая позиция чанка 
+            выбирается случайно (для аугментации на трейне). Если False, 
+            чанк берется с самого начала. По умолчанию True.
+
+    Возвращает:
+        torch.Tensor: Обработанный фрагмент аудио строго заданного размера.
+    """
     ndim = len(waveform.shape)
     is_torch = False
 
@@ -79,6 +108,25 @@ def get_chunk(
     return waveform
 
 class SpeakerDataset(Dataset):
+    """
+    PyTorch Dataset для задачи верификации/идентификации дикторов.
+
+    Загружает аудиофайлы на основе переданного DataFrame, нарезает их на чанки 
+    и применяет аугментации "на лету" (шумы MUSAN и реверберацию RIR) через SpeechBrain.
+    Включает встроенную логику фильтрации: автоматически сканирует директорию 
+    и оставляет в выборке только те файлы, которые физически существуют на диске.
+
+    Аргументы:
+        df (pd.DataFrame): Таблица с разметкой. Должна содержать колонку с путями.
+        sample_rate (int): Частота дискретизации (например, 16000).
+        chunk_seconds (float): Длина извлекаемого аудиофрагмента (чанка) в секундах.
+        is_train (bool): Режим обучения (True) или валидации/инференса (False). 
+            В режиме обучения включаются аугментации.
+        base_dir (str | None, опционально): Корневая папка, где лежат аудиофайлы.
+        filepath_col (str, опционально): Название колонки с путями к файлам в DataFrame.
+        speaker_id_col (str, опционально): Название колонки с ID дикторов в DataFrame.
+        noise_dir (str, опционально): Путь к папке с датасетами шумов MUSAN и RIR.
+    """
     def __init__(
         self,
         df: pd.DataFrame,
@@ -151,9 +199,24 @@ class SpeakerDataset(Dataset):
         print(f"Готово! Найдено РЕАЛЬНЫХ файлов: {len(self.df)} (из {len(full_df)} общих)")
 
     def __len__(self):
+        """
+        Возвращает количество реально найденных на диске аудиофайлов в датасете.
+        """
         return len(self.df)
 
     def __getitem__(self, idx: int):
+        """
+        Загружает аудиофайл по индексу, нарезает его на чанк и применяет аугментации 
+        (если датасет находится в режиме is_train=True).
+
+        Аргументы:
+            idx (int): Индекс строки в отфильтрованном DataFrame.
+
+        Возвращает:
+            tuple: (waveform, label), где 
+                waveform (torch.Tensor) — обработанный фрагмент аудио,
+                label (int) — целочисленный ID диктора (или -1, если разметки нет).
+        """
         row = self.df.iloc[idx]
         path = row[self.file_col]
         
