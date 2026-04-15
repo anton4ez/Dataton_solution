@@ -7,8 +7,6 @@ import torch
 import torchaudio  
 from torch.utils.data import Dataset
 
-import torchaudio
-
 if getattr(torchaudio, 'set_audio_backend', None) is None:
     torchaudio.set_audio_backend = lambda x: None
 
@@ -47,7 +45,8 @@ def load_audio(filepath: str, sample_rate: int) -> torch.Tensor:
         return waveform.squeeze(0)
         
     except Exception as e:
-        return torch.zeros(sample_rate * 3, dtype=torch.float32)
+            print(f"ОШИБКА ЧТЕНИЯ АУДИО: {e}")
+            return torch.zeros(sample_rate * 3, dtype=torch.float32)
 
 def apply_speed_perturbation(waveform: torch.Tensor, sample_rate: int) -> torch.Tensor:
     """
