@@ -14,17 +14,17 @@ class ASTP(nn.Module):
     def out_dim(self) -> int:
         return 2 * self.in_dim
 
-def forward(self, x: torch.Tensor) -> torch.Tensor:
-        x = x.float() 
-        
-        alpha = torch.tanh(self.linear1(x))
-        alpha = torch.softmax(self.linear2(alpha), dim=2)
-        mean = torch.sum(alpha * x, dim=2)
-        
-        var = torch.sum(alpha * (x**2), dim=2) - mean**2
-        std = torch.sqrt(var.clamp(min=1e-7))
-        
-        return torch.cat([mean, std], dim=1)
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+            x = x.float() 
+            
+            alpha = torch.tanh(self.linear1(x))
+            alpha = torch.softmax(self.linear2(alpha), dim=2)
+            mean = torch.sum(alpha * x, dim=2)
+            
+            var = torch.sum(alpha * (x**2), dim=2) - mean**2
+            std = torch.sqrt(var.clamp(min=1e-7))
+            
+            return torch.cat([mean, std], dim=1)
 
 
 class Conv1dReluBn(nn.Module):
