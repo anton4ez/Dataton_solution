@@ -9,7 +9,6 @@ from torch.utils.data import Dataset
 
 import torchaudio
 
-
 if getattr(torchaudio, 'set_audio_backend', None) is None:
     torchaudio.set_audio_backend = lambda x: None
 
@@ -49,6 +48,23 @@ def load_audio(filepath: str, sample_rate: int) -> torch.Tensor:
         
     except Exception as e:
         return torch.zeros(sample_rate * 3, dtype=torch.float32)
+
+def apply_speed_perturbation(waveform: torch.Tensor, sample_rate: int) -> torch.Tensor:
+    """
+    Изменяет скорость аудио на 0.9x, 1.0x или 1.1x (Windows Safe).
+    
+    Вместо использования библиотеки sox, использует математический трюк 
+    с изменением частоты дискретизации при ресемплинге.
+    """
+    speeds = [0.9, 1.0, 1.1]
+    speed = random.choice(speeds)
+    
+    if speed == 1.0:
+        return waveform
+        
+    virtual_sr = int(sample_rate * speed)
+    resampler = torchaudio.transforms.Resample(orig_freq=virtual_sr, new_freq=sample_rate)
+    return resampler(waveform)
 
 def get_chunk(
     waveform: Union[torch.Tensor, np.ndarray],
@@ -112,7 +128,7 @@ class SpeakerDataset(Dataset):
     PyTorch Dataset для задачи верификации/идентификации дикторов.
 
     Загружает аудиофайлы на основе переданного DataFrame, нарезает их на чанки 
-    и применяет аугментации "на лету" (шумы MUSAN и реверберацию RIR) через SpeechBrain.
+    и применяет аугментации "на лету" (шумы MUSAN, реверберацию RIR и изменение скорости).
     Включает встроенную логику фильтрации: автоматически сканирует директорию 
     и оставляет в выборке только те файлы, которые физически существуют на диске.
 
@@ -126,6 +142,8 @@ class SpeakerDataset(Dataset):
         filepath_col (str, опционально): Название колонки с путями к файлам в DataFrame.
         speaker_id_col (str, опционально): Название колонки с ID дикторов в DataFrame.
         noise_dir (str, опционально): Путь к папке с датасетами шумов MUSAN и RIR.
+        apply_noise (bool): Включить ли наложение шумов (работает только если is_train=True).
+        apply_speed (bool): Включить ли изменение скорости (работает только если is_train=True).
     """
     def __init__(
         self,
@@ -136,7 +154,9 @@ class SpeakerDataset(Dataset):
         base_dir: str | None = None,
         filepath_col: str = "filepath",
         speaker_id_col: str = "speaker_id",
-        noise_dir: str = "data/noise" # Путь к папке с шумами MUSAN и RIR
+        noise_dir: str = "data/noise", # Путь к папке с шумами MUSAN и RIR
+        apply_noise: bool = False,     # ФЛАГ: Наложение шумов
+        apply_speed: bool = False      # ФЛАГ: Изменение скорости
     ):
         full_df = df.copy()
         self.file_col = filepath_col
@@ -145,6 +165,9 @@ class SpeakerDataset(Dataset):
         self.num_samples = int(sample_rate * float(chunk_seconds))
         self.is_train = is_train
         self.base_dir = base_dir
+        
+        self.apply_noise = apply_noise
+        self.apply_speed = apply_speed
 
         assert self.file_col in full_df.columns, f"Column '{self.file_col}' not found"
         self.has_sid = self.spk_col in full_df.columns
@@ -157,7 +180,7 @@ class SpeakerDataset(Dataset):
         self.num_speakers = len(self.speaker_to_label)
 
         self.corrupter = None
-        if self.is_train and EnvCorrupt is not None:
+        if self.is_train and self.apply_noise and EnvCorrupt is not None:
             rir_path = os.path.join(noise_dir, "RIRs")
             musan_speech = os.path.join(noise_dir, "musan", "speech")
             musan_noise = os.path.join(noise_dir, "musan", "noise")
@@ -224,9 +247,13 @@ class SpeakerDataset(Dataset):
             path = os.path.normpath(os.path.join(self.base_dir, path))
 
         waveform = load_audio(path, self.sample_rate)
+        
+        if self.is_train and self.apply_speed:
+            waveform = apply_speed_perturbation(waveform, self.sample_rate)
+            
         waveform = get_chunk(waveform, self.num_samples, self.is_train)
         
-        if self.is_train and self.corrupter is not None:
+        if self.is_train and self.apply_noise and self.corrupter is not None:
             lengths = torch.ones(1)
             waveform = self.corrupter(waveform.unsqueeze(0), lengths).squeeze(0)
 
