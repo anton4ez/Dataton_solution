@@ -54,7 +54,9 @@ class SubCenterArcMarginProduct(nn.Module):
         cosine = cosine.view(-1, self.out_features, self.k)
         cosine, _ = torch.max(cosine, dim=2)
 
-        sine = torch.sqrt(1.0 - torch.pow(cosine, 2).clamp(0, 1))
+        cosine = cosine.clamp(-1.0 + 1e-7, 1.0 - 1e-7)
+
+        sine = torch.sqrt(1.0 - torch.pow(cosine, 2))
         phi = cosine * math.cos(self.m) - sine * math.sin(self.m)
         
         one_hot = torch.zeros(cosine.size(), device=input.device)
