@@ -71,7 +71,7 @@ class FilterbankFeatures(nn.Module):
         )
         return filterbanks.T.contiguous()  # (n_mels, n_freqs)
 
-    def forward(self, waveform: torch.Tensor) -> torch.Tensor:
+def forward(self, waveform: torch.Tensor) -> torch.Tensor:
         if waveform.dim() == 1:
             waveform = waveform.unsqueeze(0)
 
@@ -83,8 +83,12 @@ class FilterbankFeatures(nn.Module):
         power = spectrum.square().sum(dim=1)  # (B, n_freqs, frames)
         mel = self.filterbanks.to(power.dtype) @ power  # (B, n_mels, frames)
         mel = torch.log(mel + float(self.LOG_ZERO_GUARD_VALUE))
-        return mel.permute(0, 2, 1)  # (B, frames, n_mels)
-
+        
+        mel = mel.permute(0, 2, 1)  # (B, frames, n_mels)
+        
+        mel = mel - mel.mean(dim=1, keepdim=True)
+        
+        return mel
 
 class MelFrontend(nn.Module):
     """
