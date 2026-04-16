@@ -240,10 +240,18 @@ class SpeakerDataset(Dataset):
                 label (int) — целочисленный ID диктора (или -1, если разметки нет).
         """
         row = self.df.iloc[idx]
-        path = row[self.file_col]
+        original_path = row[self.file_col]
         
-        if not os.path.isabs(path) and self.base_dir:
-            path = os.path.normpath(os.path.join(self.base_dir, path))
+        path_parts = str(original_path).replace('\\', '/').split('/')
+        if len(path_parts) >= 2:
+            clean_path = f"{path_parts[-2]}/{path_parts[-1]}"
+        else:
+            clean_path = original_path
+
+        if not os.path.isabs(clean_path) and self.base_dir:
+            path = os.path.normpath(os.path.join(self.base_dir, clean_path))
+        else:
+            path = clean_path
 
         waveform = load_audio(path, self.sample_rate)
         
