@@ -71,7 +71,7 @@ class FilterbankFeatures(nn.Module):
         )
         return filterbanks.T.contiguous()  # (n_mels, n_freqs)
 
-def forward(self, waveform: torch.Tensor) -> torch.Tensor:
+    def forward(self, waveform: torch.Tensor) -> torch.Tensor:
         if waveform.dim() == 1:
             waveform = waveform.unsqueeze(0)
 
