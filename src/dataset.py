@@ -187,13 +187,13 @@ class SpeakerDataset(Dataset):
             if os.path.exists(rir_path) and os.path.exists(musan_noise):
                 self.corrupter = EnvCorrupt(
                     openrir_folder=rir_path,
-                    babble_prob=0.3,
-                    reverb_prob=0.3,
-                    noise_prob=0.3,
+                    babble_prob=0.7,
+                    reverb_prob=0.7,
+                    noise_prob=0.7,
                     babble_folder=musan_speech,
                     noise_folder=musan_noise
                 )
-                print("SpeechBrain EnvCorrupt активирован!")
+                print("SpeechBrain EnvCorrupt активирован (вероятность 0.7)!")
 
         print(f"Индексация файлов в {self.base_dir}...")
         
