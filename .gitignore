@@ -1,17 +1,34 @@
-# Виртуальные окружения и кэш
-.venv/
+# === 1. Тяжелые данные и веса нейросетей ===
+data/
+weights/
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.flac
+*.wav
+
+# === 2. Кэш Python и среды ===
 __pycache__/
+*.py[cod]
+*$py.class
+.env
+venv/
+env/
+.venv/
+
+# === 3. Jupyter Notebooks ===
 .ipynb_checkpoints/
 
-# Данные (аудио и архивы)
-train_part_1/
-test_public/
-*.tar.gz
-*.zip
+# === 4. Системные файлы и настройки IDE ===
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
 
-# Разметка и сабмиты
-*.csv
-
-# Веса моделей
-*.pt
-*.onnx
+# === 5. Логи и артефакты ML ===
+*.log
+runs/
+wandb/
+lightning_logs/
